@@ -1,0 +1,37 @@
+server:
+  port: 8092
+
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/inventory
+    username: inventory_app
+    password: ${DB_PASSWORD:inventory}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Tokens must have been issued by the shop realm (checked against the "iss" claim) ...
+          issuer-uri: ${KEYCLOAK_PUBLIC_URL:http://localhost:8080}/realms/shop
+          # ... signed by one of its keys (fetched from here, the back-channel URL inside Docker) ...
+          jwk-set-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8080}/realms/shop/protocol/openid-connect/certs
+          # ... and meant for this service ("aud" claim).
+          audiences: inventory-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
