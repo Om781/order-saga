@@ -9,8 +9,11 @@ import java.util.stream.Collectors;
 
 import io.github.om781.ordersaga.order.inventory.CatalogItem;
 import io.github.om781.ordersaga.order.inventory.InventoryClient;
+import io.github.om781.ordersaga.order.ordering.OrderEvents.OrderPlaced;
+import io.github.om781.ordersaga.platform.messaging.OutboxWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Service
 public class OrderService {
@@ -21,18 +24,24 @@ public class OrderService {
 
     private final OrderRepository orders;
     private final InventoryClient inventory;
+    private final OutboxWriter outbox;
+    private final TransactionOperations tx;
 
-    public OrderService(OrderRepository orders, InventoryClient inventory) {
+    public OrderService(OrderRepository orders, InventoryClient inventory, OutboxWriter outbox, TransactionOperations tx) {
         this.orders = orders;
         this.inventory = inventory;
+        this.outbox = outbox;
+        this.tx = tx;
     }
 
     /**
-     * Prices the order with inventory's current catalogue and stores it as PENDING.
+     * Prices the order with inventory's current catalogue and stores it as PENDING, together with an
+     * {@link OrderPlaced} event that starts the saga: inventory reserves the stock and answers, and the order becomes
+     * CONFIRMED or REJECTED.
      *
-     * <p>Not {@code @Transactional}, on purpose: the HTTP call to inventory happens before any database transaction
-     * starts, so a slow inventory never holds a database connection. The single {@code save} runs in its own short
-     * transaction.
+     * <p>Not {@code @Transactional} as a whole, on purpose: the HTTP call to inventory happens before any database
+     * transaction starts, so a slow inventory never holds a database connection. Only the two inserts at the end share
+     * a short transaction. Kafka isn't involved at all, so orders are accepted even while Kafka is down.
      */
     public Order place(String customerId, List<RequestedLine> requested) {
         Map<String, Integer> quantities = new LinkedHashMap<>();
@@ -58,7 +67,14 @@ public class OrderService {
                     return new OrderLine(item.sku(), item.name(), item.price(), entry.getValue());
                 })
                 .toList();
-        return orders.save(Order.place(customerId, lines));
+        Order order = Order.place(customerId, lines);
+
+        // The order and its event commit together: there's never an order without its event, or an event without its order.
+        return tx.execute(status -> {
+            Order saved = orders.save(order);
+            outbox.append(OrderEvents.TOPIC, saved.getId().toString(), OrderPlaced.TYPE, OrderPlaced.of(saved));
+            return saved;
+        });
     }
 
     @Transactional(readOnly = true)

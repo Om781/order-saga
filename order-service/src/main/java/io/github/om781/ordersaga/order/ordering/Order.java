@@ -33,6 +33,8 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "orders")
 public class Order {
 
+    private static final int MAX_REASON_LENGTH = 200;
+
     /** Time-ordered (UUIDv7), so new rows land at the end of the primary-key index instead of at random places. */
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
@@ -91,11 +93,11 @@ public class Order {
         updatedAt = Instant.now();
     }
 
-    /** Inventory couldn't reserve the stock. */
+    /** Inventory couldn't reserve the stock. A long reason is shortened to fit its column. */
     public void reject(String reason) {
         requirePending();
         status = OrderStatus.REJECTED;
-        rejectionReason = reason;
+        rejectionReason = reason.length() <= MAX_REASON_LENGTH ? reason : reason.substring(0, MAX_REASON_LENGTH - 3) + "...";
         updatedAt = Instant.now();
     }
 
@@ -135,5 +137,10 @@ public class Order {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    /** How many times the stored order has been updated; null until it is first saved. */
+    public Long getVersion() {
+        return version;
     }
 }

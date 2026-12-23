@@ -36,6 +36,22 @@ spring:
           keycloak:
             # Back-channel URL: inside Docker this is keycloak:8080, but the token's issuer stays localhost:8080.
             token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8080}/realms/shop/protocol/openid-connect/token
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: order-service
+      # A new consumer group starts from the oldest event still on the topic, so nothing sent before its first start is missed.
+      auto-offset-reset: earliest
+    producer:
+      properties:
+        # Give up within seconds when Kafka is down. The events wait safely in the outbox and the relay tries again on
+        # its next run; the client defaults would block it for a minute or more.
+        max.block.ms: 2000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    listener:
+      # One consumer thread per partition.
+      concurrency: 3
 
 inventory:
   base-url: ${INVENTORY_URL:http://localhost:8092}

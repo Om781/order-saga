@@ -49,6 +49,15 @@ class OrderTest {
     }
 
     @Test
+    void aLongRejectionReasonIsShortenedToFitItsColumn() {
+        Order order = Order.place("customer-1", List.of(ONE_MOUSE));
+
+        order.reject("Not enough stock for " + "MONITOR-27, ".repeat(50));
+
+        assertThat(order.getRejectionReason()).hasSize(200).startsWith("Not enough stock for MONITOR-27").endsWith("...");
+    }
+
+    @Test
     void aDecidedOrderNeverChangesAgain() {
         Order confirmed = Order.place("customer-1", List.of(ONE_MOUSE));
         confirmed.confirm();

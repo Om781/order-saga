@@ -25,6 +25,22 @@ spring:
           jwk-set-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8080}/realms/shop/protocol/openid-connect/certs
           # ... and meant for this service ("aud" claim).
           audiences: inventory-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: inventory-service
+      # A new consumer group starts from the oldest event still on the topic, so nothing sent before its first start is missed.
+      auto-offset-reset: earliest
+    producer:
+      properties:
+        # Give up within seconds when Kafka is down. The events wait safely in the outbox and the relay tries again on
+        # its next run; the client defaults would block it for a minute or more.
+        max.block.ms: 2000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    listener:
+      # One consumer thread per partition.
+      concurrency: 3
 
 management:
   endpoints:
