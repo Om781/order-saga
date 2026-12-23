@@ -1,0 +1,53 @@
+server:
+  port: 8091
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/orders
+    username: orders_app
+    password: ${DB_PASSWORD:orders}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      # Incoming calls: user tokens from the gateway (milestone 4) or any client of the shop realm.
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_PUBLIC_URL:http://localhost:8080}/realms/shop
+          jwk-set-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8080}/realms/shop/protocol/openid-connect/certs
+          audiences: order-service
+      # Outgoing calls: order-service's own identity when it asks inventory-service for prices.
+      client:
+        registration:
+          inventory:
+            provider: keycloak
+            client-id: order-service
+            client-secret: ${ORDER_SERVICE_CLIENT_SECRET:dev-only-order-service-secret}
+            authorization-grant-type: client_credentials
+            client-authentication-method: client_secret_basic
+        provider:
+          keycloak:
+            # Back-channel URL: inside Docker this is keycloak:8080, but the token's issuer stays localhost:8080.
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8080}/realms/shop/protocol/openid-connect/token
+
+inventory:
+  base-url: ${INVENTORY_URL:http://localhost:8092}
+  connect-timeout: 2s
+  read-timeout: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
