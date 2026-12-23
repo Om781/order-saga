@@ -1,5 +1,25 @@
 name: order-saga
 
+# Everything:              docker compose up -d --build --wait     then http://localhost:8090
+# Only the infrastructure: docker compose up -d postgres keycloak kafka   (and run the services from your IDE)
+
+# Settings shared by the three Spring Boot services.
+x-app-environment: &app-environment
+  DB_HOST: postgres
+  DB_PORT: 5432
+  KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+  # Tokens carry the address browsers use (the issuer); the services fetch keys and tokens at the internal one.
+  KEYCLOAK_PUBLIC_URL: http://localhost:8080
+  KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+
+x-app-healthcheck: &app-healthcheck
+  # The JRE image has no curl, so the readiness endpoint is asked with bash (its /bin/sh is dash, which has no /dev/tcp).
+  test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$$SERVER_PORT && printf 'GET /actuator/health/readiness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"]
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
 services:
   postgres:
     image: postgres:${POSTGRES_VERSION}
@@ -84,3 +104,58 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
     ports:
       - "8088:8080"
+
+  # The services, built from the one Dockerfile. Their ports are published for the README's curl examples; a browser
+  # only ever needs the gateway's.
+  inventory-service:
+    build:
+      context: .
+      args:
+        MODULE: inventory-service
+    environment:
+      <<: *app-environment
+      SERVER_PORT: 8092
+    ports:
+      - "8092:8092"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck: *app-healthcheck
+
+  order-service:
+    build:
+      context: .
+      args:
+        MODULE: order-service
+    environment:
+      <<: *app-environment
+      SERVER_PORT: 8091
+      INVENTORY_URL: http://inventory-service:8092
+    ports:
+      - "8091:8091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck: *app-healthcheck
+
+  gateway:
+    build:
+      context: .
+      args:
+        MODULE: gateway
+    environment:
+      SERVER_PORT: 8090
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      ORDER_SERVICE_URL: http://order-service:8091
+      INVENTORY_SERVICE_URL: http://inventory-service:8092
+    ports:
+      - "8090:8090"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck: *app-healthcheck

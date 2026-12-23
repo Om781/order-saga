@@ -51,12 +51,16 @@ public final class OrderDtos {
         }
     }
 
-    /** One row in an order list. Lines are left out, so listing never has to load them. */
-    public record OrderSummary(UUID id, String customerId, OrderStatus status, BigDecimal total, Instant createdAt) {
+    /**
+     * One row in an order list. Lines are left out, so listing never has to load them; the rejection reason is kept,
+     * so a list can say why an order failed.
+     */
+    public record OrderSummary(UUID id, String customerId, OrderStatus status, BigDecimal total, String rejectionReason,
+            Instant createdAt) {
 
         static OrderSummary from(Order order) {
             return new OrderSummary(order.getId(), order.getCustomerId(), order.getStatus(), order.getTotal(),
-                    order.getCreatedAt());
+                    order.getRejectionReason(), order.getCreatedAt());
         }
     }
 }

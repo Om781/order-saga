@@ -37,3 +37,23 @@ jobs:
           path: |
             **/target/surefire-reports/
             **/target/failsafe-reports/
+
+  full-stack:
+    name: Full stack in Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the images and start everything
+        run: docker compose up -d --build --wait --wait-timeout 420
+
+      - name: Smoke test through the gateway (sign in, order, saga, stock, sign out)
+        run: scripts/smoke-test.sh
+
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color --tail 300
+
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes

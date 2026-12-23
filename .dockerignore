@@ -1,0 +1,9 @@
+# Only what the Maven build needs goes into the build context.
+**/target/
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+docs/
+scripts/

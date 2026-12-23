@@ -1,0 +1,42 @@
+server:
+  port: 8090
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        # The browser's only credential. HttpOnly: scripts can't read it. SameSite=Lax: other sites can't send it
+        # with their requests, except plain top-level navigations, which the redirect back from Keycloak is.
+        # Behind HTTPS in production, also set secure: true.
+        name: SHOP_SESSION
+        http-only: true
+        same-site: lax
+
+spring:
+  application:
+    name: gateway
+  http:
+    clients:
+      # For the calls the gateway forwards to the services.
+      connect-timeout: 2s
+      read-timeout: 10s
+
+keycloak:
+  public-url: ${KEYCLOAK_PUBLIC_URL:http://localhost:8080}
+  internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8080}
+  realm: shop
+  client-id: shop-bff
+  client-secret: ${BFF_CLIENT_SECRET:dev-only-bff-secret}
+
+services:
+  order-service: ${ORDER_SERVICE_URL:http://localhost:8091}
+  inventory-service: ${INVENTORY_SERVICE_URL:http://localhost:8092}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

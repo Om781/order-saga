@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>order-saga shop</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>order-saga shop</h1>
+    <div id="account" hidden>
+      <span id="who"></span>
+      <!-- A real form POST, so the browser follows the redirects to Keycloak's logout and back. -->
+      <form id="logout" method="post" action="/logout">
+        <input type="hidden" name="_csrf">
+        <button type="submit" class="link">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main>
+    <p id="message" role="status"></p>
+
+    <section id="signed-out" hidden>
+      <p>A demo shop where two services agree on every order through a saga on Kafka. Place an order and watch it go
+        from PENDING to CONFIRMED, or to REJECTED when there isn't enough stock.</p>
+      <p><a class="button" href="/oauth2/authorization/keycloak">Sign in</a></p>
+      <p class="hint">Demo users: <b>alice</b> / alice (customer) and <b>bob</b> / bob (admin).</p>
+    </section>
+
+    <section id="customer" hidden>
+      <h2>Products</h2>
+      <form id="order-form">
+        <table>
+          <thead><tr><th>SKU</th><th>Product</th><th class="num">Price</th><th class="num">In stock</th><th class="num">Quantity</th></tr></thead>
+          <tbody id="products"></tbody>
+        </table>
+        <button type="submit">Place order</button>
+      </form>
+
+      <h2>My orders</h2>
+      <table>
+        <thead><tr><th>Placed</th><th>Order</th><th class="num">Total</th><th>Status</th><th>Reason</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </section>
+
+    <section id="admin" hidden>
+      <h2>Stock</h2>
+      <table>
+        <thead><tr><th>SKU</th><th>Product</th><th class="num">In stock</th><th class="num">Add (or remove)</th></tr></thead>
+        <tbody id="stock"></tbody>
+      </table>
+
+      <h2>All orders</h2>
+      <table>
+        <thead><tr><th>Placed</th><th>Order</th><th>Customer</th><th class="num">Total</th><th>Status</th><th>Reason</th></tr></thead>
+        <tbody id="all-orders"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    This page holds no tokens. Its only credential is a session cookie that scripts can't read; the gateway keeps the
+    tokens and adds the access token to each API call.
+  </footer>
+</body>
+</html>

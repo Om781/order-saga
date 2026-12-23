@@ -4,9 +4,9 @@ Order and inventory microservices that keep their data consistent without a dist
 
 Spring Boot 4.2 · Java 25 · PostgreSQL · Apache Kafka · Keycloak 26 · Testcontainers · Docker Compose
 
-> **Status: in progress.** Milestones 1 to 3 of 5 are done: both services, the Keycloak realm, the client-credentials call, and the saga itself on Kafka with a transactional outbox and idempotent consumers. The gateway and UI come next. See [Roadmap](#roadmap).
+> **Status: in progress.** Milestones 1 to 4 of 5 are done: both services, the saga on Kafka with a transactional outbox and idempotent consumers, the gateway with its web page, and the whole stack in one `docker compose up`. Documentation polish comes last. See [Roadmap](#roadmap).
 
-## Architecture (target)
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -23,53 +23,52 @@ flowchart LR
     I --- DB2[(inventory DB)]
 ```
 
-## Run it locally (milestone 3)
+## Run it
 
-You need Docker and JDK 25.
-
-```bash
-docker compose up -d postgres keycloak kafka             # Keycloak imports the "shop" realm on start
-./mvnw -q package -DskipTests
-java -jar inventory-service/target/inventory-service.jar  # terminal 1
-java -jar order-service/target/order-service.jar          # terminal 2
-```
-
-Sign alice in and place an order. Until the gateway arrives in milestone 4, `scripts/user-token.sh` does the sign-in from the command line, with the same authorisation code + PKCE flow:
+You need Docker.
 
 ```bash
-TOKEN=$(scripts/user-token.sh alice)
-order() { curl -s -X POST localhost:8091/api/orders -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1"; echo; }
-
-# 201 PENDING: priced by inventory-service, then decided by the saga
-order '{"lines": [{"sku": "KEYBOARD-MX", "quantity": 2}, {"sku": "MOUSE-WL", "quantity": 1}]}'
-# A moment later, CONFIRMED
-curl -s -H "Authorization: Bearer $TOKEN" localhost:8091/api/orders; echo
-
-# Only 3 monitors are in stock: PENDING, then REJECTED with "Not enough stock for MONITOR-27"
-order '{"lines": [{"sku": "MONITOR-27", "quantity": 5}]}'
+docker compose up -d --build --wait     # builds the three services and starts everything; a few minutes the first time
 ```
+
+Open **http://localhost:8090** and sign in as `alice` / `alice`:
+- Order a keyboard: it shows PENDING, then CONFIRMED a moment later, when inventory-service has answered over Kafka.
+- Order more monitors than the 3 in stock: REJECTED, with the reason.
+- Sign out, sign in as `bob` / `bob` (an admin): add stock and see everyone's orders. Keycloak asks for the password again, because signing out ended its session too.
+
+`scripts/smoke-test.sh` runs the same checks from the command line, through the gateway with nothing but a session cookie. CI runs it against the full stack on every push.
 
 **Kafka down, orders still accepted:**
 
 ```bash
-docker compose stop kafka
-order '{"lines": [{"sku": "HUB-USBC", "quantity": 1}]}'      # 201 PENDING, at once
+docker compose stop kafka            # now place an order on the page: it's accepted and stays PENDING
 docker compose exec postgres psql -U postgres -d orders -c \
   "select event_type, attempts, published_at from outbox_events where published_at is null"   # waiting in the outbox
-docker compose start kafka                                  # the backlog drains; the order becomes CONFIRMED
+docker compose start kafka           # the backlog drains; the page shows CONFIRMED within seconds
+```
+
+**Calling the services directly,** without the gateway: `scripts/user-token.sh` signs a user in from the command line, with the same authorisation code + PKCE flow, and prints the access token.
+
+```bash
+TOKEN=$(scripts/user-token.sh alice)
+curl -s -X POST localhost:8091/api/orders -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"lines": [{"sku": "KEYBOARD-MX", "quantity": 2}]}'                                # 201 PENDING
+curl -s -H "Authorization: Bearer $TOKEN" "localhost:8092/internal/products?sku=KEYBOARD-MX"   # 403: people can't call the internal API
 ```
 
 Also worth trying:
 - An unknown SKU gives **422** and names it.
-- Stop inventory-service and order again: **503** with `Retry-After`, answered at once instead of hanging.
-- `scripts/user-token.sh bob` (an admin): **403** on `/api/orders`, **200** on `/api/admin/orders`.
+- `docker compose stop inventory-service`, then order: **503** with `Retry-After`, within the 2-second connect timeout instead of hanging.
 - `docker compose --profile tools up -d kafka-ui`, then http://localhost:8088 to see the topics, messages and consumer groups.
+
+**Developing:** start only the infrastructure with `docker compose up -d postgres keycloak kafka`, then run the three services from your IDE or with `java -jar <module>/target/<module>.jar` (JDK 25). The ports are the same.
 
 | Port | Service |
 |---|---|
 | 5433 | PostgreSQL (one database and login per service) |
 | 8080 | Keycloak (admin console: `admin` / `admin`) |
 | 8088 | kafka-ui (optional, `tools` profile) |
+| 8090 | gateway: the web page and the API, for browsers |
 | 8091 | order-service |
 | 8092 | inventory-service |
 | 9092 | Kafka |
@@ -82,15 +81,17 @@ Demo users: `alice` / `alice` (customer) and `bob` / `bob` (admin). All secrets 
 ./mvnw verify   # unit tests, then integration tests against real PostgreSQL, Kafka and Keycloak in Docker (Testcontainers)
 ```
 
+The gateway's tests include a full browserless sign-in against a real Keycloak (`TokenRelayIT`). `scripts/smoke-test.sh` checks the running stack end to end.
+
 ## Design decisions
 
 Short records of the main choices and what they cost: [docs/adr](docs/adr).
 
 - ADR 1: [A choreographed saga instead of a distributed transaction](docs/adr/0001-choreographed-saga.md)
+- ADR 2: [The gateway as a backend for frontend: no tokens in the browser](docs/adr/0002-gateway-as-bff.md)
 - ADR 3: [A transactional outbox with a polling relay](docs/adr/0003-transactional-outbox.md)
 - ADR 4: [Idempotent consumers with a processed-messages table](docs/adr/0004-idempotent-consumers.md)
 - ADR 5: [JSON events, the type in a header, versioned topics](docs/adr/0005-event-format.md)
-- ADR 2, on the gateway, comes with milestone 4.
 
 The event contracts between the services are in [contracts](contracts).
 
@@ -99,7 +100,7 @@ The event contracts between the services are in [contracts](contracts).
 - [x] **M1** Foundation: Maven multi-module build, Keycloak realm, inventory-service as a resource server, CI
 - [x] **M2** order-service, and its client-credentials call to inventory-service
 - [x] **M3** Transactional outbox, Kafka, idempotent consumers: the saga itself
-- [ ] **M4** Gateway as BFF (auth code + PKCE, token relay), UI, full stack in Docker Compose
+- [x] **M4** Gateway as BFF (auth code + PKCE, token relay), UI, full stack in Docker Compose
 - [ ] **M5** Documentation, architecture decision records, polish
 
 How each milestone works, step by step: [docs/walkthrough](docs/walkthrough).
