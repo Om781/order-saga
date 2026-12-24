@@ -1,0 +1,24 @@
+# Weekly pull requests for outdated dependencies; CI runs on each one.
+#
+# Not covered, so bumped by hand: the container images. Their versions live in .env (for compose.yaml) and in the
+# tests' Testcontainers setup, and the two must move together so the tests run what compose runs. The Dockerfile's
+# eclipse-temurin:25 tags float, so a fresh build (CI, or `docker compose build --pull`) gets the latest Java 25 patch.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Only two versions are pinned, the Spring Boot parent and the Spring Cloud BOM (both manage everything else).
+      # One PR for both, so they're tested together.
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
