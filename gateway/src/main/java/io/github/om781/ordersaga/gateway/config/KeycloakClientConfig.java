@@ -45,8 +45,8 @@ public class KeycloakClientConfig {
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
                 .scope("openid", "profile")
-                // PKCE (S256) even though this client also has a secret. Spring adds it on its own only for public
-                // clients, and the realm refuses sign-ins without it.
+                // PKCE (S256), although this client also has a secret. Spring Security turns it on by default for the
+                // authorization code flow; setting it here makes that visible. The realm refuses sign-ins without it.
                 .clientSettings(ClientRegistration.ClientSettings.builder().requireProofKey(true).build())
                 // The browser is sent here, so it's the public address ...
                 .authorizationUri(publicRealm + OIDC + "/auth")

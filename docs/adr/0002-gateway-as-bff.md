@@ -16,7 +16,7 @@ The gateway is a **backend for frontend** (BFF) and a **confidential** OAuth2 cl
 
 **Signing in.** The gateway runs the authorisation code flow with **PKCE (S256)**.
 - The verifier stays in the gateway's session; it never reaches the browser.
-- The realm refuses sign-ins without PKCE. Spring Security only adds PKCE on its own for public clients, so the registration sets `requireProofKey(true)`.
+- Spring Security turns PKCE on by default for the authorisation code flow. The registration still sets `requireProofKey(true)`, to make it visible, and the realm refuses sign-ins without PKCE.
 
 **Tokens.** The access token, refresh token and ID token stay in the **HTTP session** (`HttpSessionOAuth2AuthorizedClientRepository`).
 - The browser gets only the `SHOP_SESSION` cookie, which is `HttpOnly` (scripts can't read it) and `SameSite=Lax`.
