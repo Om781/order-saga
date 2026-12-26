@@ -21,7 +21,7 @@ A rejection needs no compensating step. inventory-service takes either all of an
 
 ## Consequences
 
-- Each service stays available on its own. An order is accepted even while inventory-service or Kafka is down, and it is decided once they're back.
+- The reservation doesn't need both services up at the same moment. An order is accepted even while Kafka is down, and it is decided once Kafka is back. Placing an order still needs inventory-service for prices; while it is down, the customer gets a 503.
 - Consistency is **eventual**. For a moment an order is PENDING, and clients have to show that state (or poll for the outcome).
 - The flow is spread across two services. With more steps, choreography gets hard to follow, and an orchestrator (a state machine in one place) becomes the better choice. With two participants and one decision, an orchestrator would only add a component.
 - Cancellation (releasing reserved stock) and timeouts for orders stuck in PENDING would be the compensating steps. They are stretch goals.
@@ -29,5 +29,5 @@ A rejection needs no compensating step. inventory-service takes either all of an
 ## Alternatives considered
 
 - **Two-phase commit (XA) across both databases:** couples the services' availability, holds locks while waiting for the slowest participant, and Kafka doesn't take part in XA transactions.
-- **A synchronous call from order-service to reserve the stock:** simple, but every order would fail while inventory-service is down. The reservation and the order also couldn't be committed together: a timeout after inventory reserved would leave stock taken for an order that was never saved.
+- **A synchronous call from order-service to reserve the stock:** simple, but the reservation and the order couldn't be committed together. A timeout after inventory reserved would leave stock taken for an order that was never saved, and a retry could take it twice. (The price lookup is synchronous too, but it only reads, so a failure there leaves nothing behind.)
 - **An orchestrated saga:** better for longer flows. See above.
