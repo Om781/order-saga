@@ -10,6 +10,7 @@ import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.data.domain.Persistable;
 
 /**
@@ -21,9 +22,13 @@ import org.springframework.data.domain.Persistable;
  *
  * <p>Stock is never changed here by read-modify-write. {@link ProductRepository} changes it with conditional UPDATEs
  * so concurrent orders can't oversell.
+ *
+ * <p>{@link DynamicUpdate}: saving an edit writes only the columns it changed. Hibernate's default UPDATE writes every
+ * column, so an edit would write back the stock it loaded, undoing any reservation committed since.
  */
 @Entity
 @Table(name = "products")
+@DynamicUpdate
 public class Product implements Persistable<String> {
 
     @Id

@@ -20,22 +20,27 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Proves the conditional UPDATEs against a real PostgreSQL. Each test commits for real, instead of using the usual
- * per-test rollback, because the concurrency test needs separate transactions racing each other.
+ * Proves the conditional UPDATEs against a real PostgreSQL, and that nothing else writes over the stock they change.
+ * Each test commits for real, instead of using the usual per-test rollback, because the concurrency tests need
+ * separate transactions racing each other.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, ProductService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class StockReservationIT {
 
     @Autowired
     ProductRepository products;
+
+    @Autowired
+    ProductService productService;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -95,6 +100,26 @@ class StockReservationIT {
             assertThat(reserved).isEqualTo(5);
         }
         assertThat(available(sku)).isZero();
+    }
+
+    @Test
+    void aProductEditNeverUndoesAReservationMadeMeanwhile() {
+        String sku = newProduct(5);
+        TransactionTemplate separately = new TransactionTemplate(transactionManager);
+        separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        tx.executeWithoutResult(edit -> {
+            // An admin's edit loads the product, with 5 in stock ...
+            productService.update(sku, "Renamed", new BigDecimal("12.00"), true);
+            // ... a customer's reservation commits in a transaction of its own ...
+            Integer reserved = separately.execute(reservation -> products.reserve(sku, 2));
+            assertThat(reserved).isEqualTo(1);
+            // ... and the edit is written when its own transaction commits, here.
+        });
+
+        Product product = inTx(() -> products.findById(sku).orElseThrow());
+        assertThat(product.getName()).isEqualTo("Renamed");
+        assertThat(product.getAvailable()).isEqualTo(3);
     }
 
     @Test

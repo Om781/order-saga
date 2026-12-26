@@ -34,7 +34,7 @@ Spring Boot 4.2 · Java 25 · PostgreSQL · Apache Kafka · Keycloak 26 · Sprin
   - audience checks, so a token for one service is useless at another
   - roles from Keycloak
   - logout that ends the Keycloak session too
-- **Tests against the real thing.** 109 tests. The integration tests run PostgreSQL, Kafka and Keycloak in Docker with Testcontainers, and CI also starts the whole stack and drives it through the gateway.
+- **Tests against the real thing.** 110 tests. 47 of them run PostgreSQL, Kafka or Keycloak in Docker with Testcontainers, and CI also starts the whole stack and drives it through the gateway.
 
 ## Architecture
 
@@ -197,7 +197,7 @@ Demo users: `alice` / `alice` (customer) and `bob` / `bob` (admin). All secrets 
 **Web slices, with mocked JWTs:** the endpoints' roles, validation and error responses.
 
 **Integration, with Testcontainers:**
-- [`StockReservationIT`](inventory-service/src/test/java/io/github/om781/ordersaga/inventory/catalog/StockReservationIT.java): 20 buyers compete for 5 units, and exactly 5 succeed.
+- [`StockReservationIT`](inventory-service/src/test/java/io/github/om781/ordersaga/inventory/catalog/StockReservationIT.java): 20 buyers compete for 5 units, and exactly 5 succeed. An admin's product edit can't undo a reservation committed while the edit was open.
 - [`OutboxRelayIT`](platform/src/test/java/io/github/om781/ordersaga/platform/messaging/OutboxRelayIT.java): events wait while Kafka is unreachable. A failed event holds back its order's later events, but no others.
 - [`OrderPlacedHandlerIT`](inventory-service/src/test/java/io/github/om781/ordersaga/inventory/reservation/OrderPlacedHandlerIT.java): a redelivered order takes its stock only once, and competing orders neither oversell nor deadlock.
 
